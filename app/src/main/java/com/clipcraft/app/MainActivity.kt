@@ -2,6 +2,8 @@ package com.clipcraft.app
 
 import android.media.MediaPlayer
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.clipcraft.app.export.AndroidVideoEncoder
+import com.clipcraft.app.export.ExportController
+import com.clipcraft.app.export.MoviesPublisher
 import com.clipcraft.app.project.ProjectEditor
 import com.clipcraft.app.project.ProjectStore
 import com.clipcraft.app.project.ProjectVoices
@@ -33,6 +38,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var voiceLab: VoiceLabViewModel
     private lateinit var editor: ProjectEditor
     private lateinit var voices: ProjectVoices
+    private lateinit var exporter: ExportController
     private var player: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +51,16 @@ class MainActivity : ComponentActivity() {
             File(filesDir, "images"),
         )
         voices = ProjectVoices(editor, engine, File(filesDir, "audio"))
+        val mainHandler = Handler(Looper.getMainLooper())
+        val publisher = MoviesPublisher(this)
+        exporter = ExportController(
+            editor,
+            AndroidVideoEncoder(),
+            File(cacheDir, "export"),
+            publish = { publisher.publish(it) },
+            background = { task -> Thread { task() }.start() },
+            main = { task -> mainHandler.post { task() } },
+        )
         setContent {
             MaterialTheme {
                 Column(
@@ -57,7 +73,11 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Text(AppInfo.NAME, style = MaterialTheme.typography.headlineLarge)
                     Spacer(Modifier.height(24.dp))
-                    ProjectScreen(editor) { redo -> makeVoices(redo) }
+                    ProjectScreen(
+                        editor,
+                        { redo -> makeVoices(redo) },
+                        { exporter.export() },
+                    )
                     Spacer(Modifier.height(32.dp))
                     VoiceLabScreen(voiceLab)
                     Spacer(Modifier.height(32.dp))
