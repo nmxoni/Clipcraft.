@@ -1,5 +1,6 @@
 package com.clipcraft.app
 
+import android.media.MediaPlayer
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,17 +18,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.clipcraft.app.ui.DiagnosticsScreen
+import com.clipcraft.app.ui.VoiceLabScreen
+import com.clipcraft.app.ui.VoiceLabViewModel
 import com.clipcraft.app.voice.AndroidVoiceEngine
 import java.io.File
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var engine: AndroidVoiceEngine
+    private lateinit var voiceLab: VoiceLabViewModel
+    private var player: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         engine = AndroidVoiceEngine(this)
         val dir = File(filesDir, "voice")
+        voiceLab = VoiceLabViewModel(engine, dir, cacheDir, ::playFile)
         setContent {
             MaterialTheme {
                 Column(
@@ -35,18 +41,43 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(24.dp),
-                    verticalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.Top,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(AppInfo.NAME, style = MaterialTheme.typography.headlineLarge)
                     Spacer(Modifier.height(24.dp))
+                    VoiceLabScreen(voiceLab)
+                    Spacer(Modifier.height(32.dp))
+                    Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(8.dp))
                     DiagnosticsScreen(engine, dir)
                 }
             }
         }
     }
 
+    private fun playFile(file: File) {
+        player?.release()
+        player = null
+        try {
+            val p = MediaPlayer()
+            p.setDataSource(file.absolutePath)
+            p.setOnCompletionListener {
+                it.release()
+                if (player === it) player = null
+            }
+            p.prepare()
+            p.start()
+            player = p
+        } catch (e: Exception) {
+            player?.release()
+            player = null
+        }
+    }
+
     override fun onDestroy() {
+        player?.release()
+        player = null
         engine.close()
         super.onDestroy()
     }
