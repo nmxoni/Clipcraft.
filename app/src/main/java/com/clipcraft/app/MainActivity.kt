@@ -17,16 +17,19 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.clipcraft.app.project.ProjectEditor
+import com.clipcraft.app.project.ProjectStore
 import com.clipcraft.app.ui.DiagnosticsScreen
+import com.clipcraft.app.ui.ProjectScreen
 import com.clipcraft.app.ui.VoiceLabScreen
 import com.clipcraft.app.ui.VoiceLabViewModel
 import com.clipcraft.app.voice.AndroidVoiceEngine
 import java.io.File
 
 class MainActivity : ComponentActivity() {
-
     private lateinit var engine: AndroidVoiceEngine
     private lateinit var voiceLab: VoiceLabViewModel
+    private lateinit var editor: ProjectEditor
     private var player: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,6 +37,10 @@ class MainActivity : ComponentActivity() {
         engine = AndroidVoiceEngine(this)
         val dir = File(filesDir, "voice")
         voiceLab = VoiceLabViewModel(engine, dir, cacheDir, ::playFile)
+        editor = ProjectEditor(
+            ProjectStore(File(filesDir, "projects")),
+            File(filesDir, "images"),
+        )
         setContent {
             MaterialTheme {
                 Column(
@@ -46,6 +53,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Text(AppInfo.NAME, style = MaterialTheme.typography.headlineLarge)
                     Spacer(Modifier.height(24.dp))
+                    ProjectScreen(editor)
+                    Spacer(Modifier.height(32.dp))
                     VoiceLabScreen(voiceLab)
                     Spacer(Modifier.height(32.dp))
                     Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
