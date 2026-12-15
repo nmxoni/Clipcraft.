@@ -57,7 +57,7 @@ private fun Thumb(path: String) {
 }
 
 @Composable
-fun ProjectScreen(editor: ProjectEditor, onMakeVoices: (Boolean) -> Unit) {
+fun ProjectScreen(editor: ProjectEditor, onMakeVoices: (Boolean) -> Unit, onExport: () -> Unit) {
     val context = LocalContext.current
     var state by remember { mutableStateOf(editor.state) }
     var name by remember { mutableStateOf("My video") }
@@ -122,6 +122,10 @@ fun ProjectScreen(editor: ProjectEditor, onMakeVoices: (Boolean) -> Unit) {
                 Text("Remake voices")
             }
         }
+        Button(
+            onClick = onExport,
+            enabled = !busy && project?.isReadyToExport() == true,
+        ) { Text("Export MP4") }
         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (state.message.isNotEmpty()) Text(state.message)
 
