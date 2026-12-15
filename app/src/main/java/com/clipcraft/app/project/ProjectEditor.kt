@@ -17,7 +17,11 @@ fun copyImage(input: InputStream, dir: File, name: String): File {
     return out
 }
 
-data class EditorState(val project: Project? = null, val message: String = "")
+data class EditorState(
+    val project: Project? = null,
+    val message: String = "",
+    val busy: Boolean = false,
+)
 
 class ProjectEditor(
     private val store: ProjectStore,
@@ -33,7 +37,13 @@ class ProjectEditor(
         listener?.invoke(s)
     }
 
+    fun showMessage(msg: String) = update(state.copy(message = msg))
+
+    fun setBusy(busy: Boolean, msg: String) =
+        update(state.copy(busy = busy, message = msg))
+
     fun create(name: String, text: String) {
+        if (state.busy) return
         val p = projectFromText(name, text)
         if (p.scenes.isEmpty()) {
             update(state.copy(message = "Type some text first."))
@@ -43,11 +53,12 @@ class ProjectEditor(
     }
 
     fun open(name: String) {
+        if (state.busy) return
         val p = store.load(name)
         if (p == null) {
             update(state.copy(message = "Project not found."))
         } else {
-            update(EditorState(p, "Opened ${p.name}."))
+            update(state.copy(project = p, message = "Opened ${p.name}."))
         }
     }
 
@@ -71,12 +82,20 @@ class ProjectEditor(
         }
     }
 
+    fun setAudio(index: Int, path: String, ms: Long) {
+        val p = state.project
+        if (p == null || index !in p.scenes.indices) return
+        val old = p.scenes[index].audioPath
+        if (old != null && old != path) File(old).delete()
+        saveAndShow(p.withAudio(index, path, ms), state.message)
+    }
+
     private fun saveAndShow(p: Project, msg: String) {
         try {
             store.save(p)
-            update(EditorState(p, msg))
+            update(state.copy(project = p, message = msg))
         } catch (e: IOException) {
-            update(EditorState(p, "Could not save project."))
+            update(state.copy(project = p, message = "Could not save project."))
         }
     }
 }

@@ -19,9 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.clipcraft.app.project.ProjectEditor
 import com.clipcraft.app.project.ProjectStore
+import com.clipcraft.app.project.ProjectVoices
 import com.clipcraft.app.ui.DiagnosticsScreen
 import com.clipcraft.app.ui.ProjectScreen
 import com.clipcraft.app.ui.VoiceLabScreen
+import com.clipcraft.app.ui.VoiceLabStatus
 import com.clipcraft.app.ui.VoiceLabViewModel
 import com.clipcraft.app.voice.AndroidVoiceEngine
 import java.io.File
@@ -30,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var engine: AndroidVoiceEngine
     private lateinit var voiceLab: VoiceLabViewModel
     private lateinit var editor: ProjectEditor
+    private lateinit var voices: ProjectVoices
     private var player: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +44,7 @@ class MainActivity : ComponentActivity() {
             ProjectStore(File(filesDir, "projects")),
             File(filesDir, "images"),
         )
+        voices = ProjectVoices(editor, engine, File(filesDir, "audio"))
         setContent {
             MaterialTheme {
                 Column(
@@ -53,7 +57,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     Text(AppInfo.NAME, style = MaterialTheme.typography.headlineLarge)
                     Spacer(Modifier.height(24.dp))
-                    ProjectScreen(editor)
+                    ProjectScreen(editor) { redo -> makeVoices(redo) }
                     Spacer(Modifier.height(32.dp))
                     VoiceLabScreen(voiceLab)
                     Spacer(Modifier.height(32.dp))
@@ -62,6 +66,18 @@ class MainActivity : ComponentActivity() {
                     DiagnosticsScreen(engine, dir)
                 }
             }
+        }
+    }
+
+    private fun makeVoices(redo: Boolean) {
+        val st = voiceLab.state
+        val v = st.selected
+        if (v == null) {
+            editor.showMessage("No voice selected. See Voice Lab below.")
+        } else if (st.status is VoiceLabStatus.Working) {
+            editor.showMessage("Voice Lab is busy. Wait, then try again.")
+        } else {
+            voices.makeAll(v, st.speed, st.pitch, redo)
         }
     }
 

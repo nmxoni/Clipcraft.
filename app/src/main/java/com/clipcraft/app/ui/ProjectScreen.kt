@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -28,6 +29,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.clipcraft.app.project.ProjectEditor
+import com.clipcraft.app.project.isReadyToExport
+import com.clipcraft.app.project.missing
+import com.clipcraft.app.project.totalMs
+import java.util.Locale
 
 @Composable
 private fun Thumb(path: String) {
@@ -52,7 +57,7 @@ private fun Thumb(path: String) {
 }
 
 @Composable
-fun ProjectScreen(editor: ProjectEditor) {
+fun ProjectScreen(editor: ProjectEditor, onMakeVoices: (Boolean) -> Unit) {
     val context = LocalContext.current
     var state by remember { mutableStateOf(editor.state) }
     var name by remember { mutableStateOf("My video") }
@@ -79,6 +84,9 @@ fun ProjectScreen(editor: ProjectEditor) {
         onDispose { editor.listener = null }
     }
 
+    val busy = state.busy
+    val project = state.project
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -99,14 +107,45 @@ fun ProjectScreen(editor: ProjectEditor) {
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { editor.create(name, text) }) { Text("Make scenes") }
-            OutlinedButton(onClick = { editor.open(name) }) { Text("Open saved") }
+            Button(onClick = { editor.create(name, text) }, enabled = !busy) {
+                Text("Make scenes")
+            }
+            OutlinedButton(onClick = { editor.open(name) }, enabled = !busy) {
+                Text("Open saved")
+            }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { onMakeVoices(false) }, enabled = !busy) {
+                Text("Make voices")
+            }
+            OutlinedButton(onClick = { onMakeVoices(true) }, enabled = !busy) {
+                Text("Remake voices")
+            }
+        }
+        if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (state.message.isNotEmpty()) Text(state.message)
 
-        state.project?.scenes?.forEach { s ->
+        if (project != null) {
+            val secs = "%.1f".format(Locale.US, project.totalMs() / 1000.0)
+            Text(
+                if (project.isReadyToExport()) {
+                    "Ready to export. Total $secs s."
+                } else {
+                    "Missing: ${project.missing().size} item(s). Total $secs s."
+                }
+            )
+        }
+
+        project?.scenes?.forEach { s ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Scene ${s.index + 1}: ${s.text}", maxLines = 3)
+                Text(
+                    if (s.audioPath == null) {
+                        "No voice yet"
+                    } else {
+                        "Voice ${"%.1f".format(Locale.US, s.audioMs / 1000.0)} s"
+                    }
+                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -114,7 +153,9 @@ fun ProjectScreen(editor: ProjectEditor) {
                     OutlinedButton(onClick = {
                         pickIndex = s.index
                         picker.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
                         )
                     }) { Text(if (s.imagePath == null) "Pick picture" else "Change picture") }
                     val p = s.imagePath
