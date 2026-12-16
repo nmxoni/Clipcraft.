@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import com.clipcraft.app.export.AndroidVideoEncoder
 import com.clipcraft.app.export.ExportController
 import com.clipcraft.app.export.MoviesPublisher
+import com.clipcraft.app.export.buildTimelineWithMusic
+import com.clipcraft.app.export.decodeMusic
 import com.clipcraft.app.project.ProjectEditor
 import com.clipcraft.app.project.ProjectStore
 import com.clipcraft.app.project.ProjectVoices
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
             publish = { publisher.publish(it) },
             background = { task -> Thread { task() }.start() },
             main = { task -> mainHandler.post { task() } },
+            timelineOf = { p -> buildTimelineWithMusic(p, ::decodeMusic) },
         )
         setContent {
             MaterialTheme {

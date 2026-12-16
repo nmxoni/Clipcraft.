@@ -10,12 +10,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +67,23 @@ fun ProjectScreen(editor: ProjectEditor, onMakeVoices: (Boolean) -> Unit, onExpo
     var name by remember { mutableStateOf("My video") }
     var text by remember { mutableStateOf("") }
     var pickIndex by remember { mutableStateOf(-1) }
+    var editIndex by remember { mutableStateOf(-1) }
+    var editText by remember { mutableStateOf("") }
+    var deleteIndex by remember { mutableStateOf(-1) }
+    var volume by remember { mutableStateOf(-1f) }
+
+    val musicPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val stream = try {
+                context.contentResolver.openInputStream(uri)
+            } catch (e: Exception) {
+                null
+            }
+            editor.setMusic(stream)
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -126,6 +147,46 @@ fun ProjectScreen(editor: ProjectEditor, onMakeVoices: (Boolean) -> Unit, onExpo
             onClick = onExport,
             enabled = !busy && project?.isReadyToExport() == true,
         ) { Text("Export MP4") }
+        if (project != null) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Switch(
+                    checked = project.captionsOn,
+                    onCheckedChange = { editor.setCaptions(it) },
+                    enabled = !busy,
+                )
+                Text("Captions on video")
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = { musicPicker.launch("audio/*") }, enabled = !busy) {
+                    Text(if (project.musicPath == null) "Add music" else "Change music")
+                }
+                if (project.musicPath != null) {
+                    OutlinedButton(onClick = { editor.clearMusic() }, enabled = !busy) {
+                        Text("Remove music")
+                    }
+                }
+            }
+            if (project.musicPath != null) {
+                val shown = if (volume >= 0f) volume else project.musicVolumePct.toFloat()
+                Text("Music volume ${shown.toInt()}%")
+                Slider(
+                    value = shown,
+                    onValueChange = { volume = it },
+                    onValueChangeFinished = {
+                        if (volume >= 0f) editor.setMusicVolume(volume.toInt())
+                        volume = -1f
+                    },
+                    valueRange = 0f..100f,
+                    enabled = !busy,
+                )
+            }
+        }
         if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         if (state.message.isNotEmpty()) Text(state.message)
 
@@ -165,7 +226,65 @@ fun ProjectScreen(editor: ProjectEditor, onMakeVoices: (Boolean) -> Unit, onExpo
                     val p = s.imagePath
                     if (p != null) Thumb(p) else Text("No picture yet")
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        editText = s.text
+                        editIndex = s.index
+                    }, enabled = !busy) { Text("Edit") }
+                    OutlinedButton(
+                        onClick = { editor.moveScene(s.index, -1) },
+                        enabled = !busy && s.index > 0,
+                    ) { Text("Up") }
+                    OutlinedButton(
+                        onClick = { editor.moveScene(s.index, 1) },
+                        enabled = !busy && s.index < (project?.scenes?.size ?: 0) - 1,
+                    ) { Text("Down") }
+                    OutlinedButton(
+                        onClick = { deleteIndex = s.index },
+                        enabled = !busy,
+                    ) { Text("Delete") }
+                }
             }
         }
+    }
+
+    if (editIndex >= 0) {
+        AlertDialog(
+            onDismissRequest = { editIndex = -1 },
+            title = { Text("Edit scene ${editIndex + 1}") },
+            text = {
+                OutlinedTextField(
+                    value = editText,
+                    onValueChange = { editText = it },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editor.editText(editIndex, editText)
+                    editIndex = -1
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editIndex = -1 }) { Text("Cancel") }
+            },
+        )
+    }
+    if (deleteIndex >= 0) {
+        AlertDialog(
+            onDismissRequest = { deleteIndex = -1 },
+            title = { Text("Delete scene ${deleteIndex + 1}?") },
+            text = { Text("Its picture and voice are removed too.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    editor.deleteScene(deleteIndex)
+                    deleteIndex = -1
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteIndex = -1 }) { Text("Cancel") }
+            },
+        )
     }
 }

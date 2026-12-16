@@ -90,6 +90,80 @@ class ProjectEditor(
         saveAndShow(p.withAudio(index, path, ms), state.message)
     }
 
+    fun setCaptions(on: Boolean) {
+        val p = state.project ?: return
+        if (state.busy) return
+        saveAndShow(p.copy(captionsOn = on), state.message)
+    }
+
+    fun setMusic(input: InputStream?) {
+        val p = state.project
+        if (p == null || state.busy) {
+            input?.close()
+            return
+        }
+        if (input == null) {
+            update(state.copy(message = "Could not open music."))
+            return
+        }
+        try {
+            val f = copyImage(input, imageDir, "music-${now()}.audio")
+            val old = p.musicPath
+            if (old != null && old != f.path) File(old).delete()
+            saveAndShow(p.copy(musicPath = f.path), "Music added.")
+        } catch (e: IOException) {
+            update(state.copy(message = "Could not read music."))
+        }
+    }
+
+    fun clearMusic() {
+        val p = state.project ?: return
+        if (state.busy) return
+        p.musicPath?.let { File(it).delete() }
+        saveAndShow(p.copy(musicPath = null), "Music removed.")
+    }
+
+    fun setMusicVolume(pct: Int) {
+        val p = state.project ?: return
+        if (state.busy) return
+        saveAndShow(p.copy(musicVolumePct = pct.coerceIn(0, 100)), state.message)
+    }
+
+    fun editText(index: Int, newText: String) {
+        val p = state.project ?: return
+        if (state.busy || index !in p.scenes.indices) return
+        val t = newText.trim()
+        if (t.isEmpty()) {
+            update(state.copy(message = "Scene text cannot be empty."))
+            return
+        }
+        if (t.length > MAX_SCENE_CHARS) {
+            update(state.copy(message = "Scene text is too long (max $MAX_SCENE_CHARS characters)."))
+            return
+        }
+        val scene = p.scenes[index]
+        if (t == scene.text) return
+        scene.audioPath?.let { File(it).delete() }
+        saveAndShow(p.withText(index, t), "Scene ${index + 1} changed. Make voices again.")
+    }
+
+    fun deleteScene(index: Int) {
+        val p = state.project ?: return
+        if (state.busy || index !in p.scenes.indices) return
+        val s = p.scenes[index]
+        s.imagePath?.let { File(it).delete() }
+        s.audioPath?.let { File(it).delete() }
+        saveAndShow(p.withoutScene(index), "Scene ${index + 1} deleted.")
+    }
+
+    fun moveScene(index: Int, delta: Int) {
+        val p = state.project ?: return
+        if (state.busy) return
+        val q = p.movedScene(index, delta)
+        if (q === p) return
+        saveAndShow(q, "Scene moved.")
+    }
+
     private fun saveAndShow(p: Project, msg: String) {
         try {
             store.save(p)

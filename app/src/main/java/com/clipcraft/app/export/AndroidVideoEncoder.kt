@@ -141,7 +141,11 @@ class AndroidVideoEncoder : VideoEncoder {
                         } else {
                             while (sceneIdx < scenes.size - 1 && pts >= ends[sceneIdx]) sceneIdx++
                             if (loadedScene != sceneIdx) {
-                                yuv = loadSceneYuv(scenes[sceneIdx].imagePath ?: "", sceneIdx + 1)
+                                yuv = loadSceneYuv(
+                                    scenes[sceneIdx].imagePath ?: "",
+                                    sceneIdx + 1,
+                                    if (project.captionsOn) scenes[sceneIdx].text else null,
+                                )
                                 loadedScene = sceneIdx
                             }
                             val cur = yuv ?: throw ExportError("No picture for scene.")
@@ -297,7 +301,7 @@ class AndroidVideoEncoder : VideoEncoder {
             0
         }
 
-    private fun loadSceneYuv(path: String, sceneNo: Int): Yuv {
+    private fun loadSceneYuv(path: String, sceneNo: Int, caption: String?): Yuv {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
@@ -330,9 +334,36 @@ class AndroidVideoEncoder : VideoEncoder {
             Paint(Paint.FILTER_BITMAP_FLAG),
         )
         bmp.recycle()
+        if (!caption.isNullOrBlank()) drawCaption(canvas, caption)
         val px = IntArray(EXPORT_WIDTH * EXPORT_HEIGHT)
         target.getPixels(px, 0, EXPORT_WIDTH, 0, 0, EXPORT_WIDTH, EXPORT_HEIGHT)
         target.recycle()
         return argbToYuv420(px, EXPORT_WIDTH, EXPORT_HEIGHT)
+    }
+
+    private fun drawCaption(canvas: Canvas, text: String) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        val maxWidth = (EXPORT_WIDTH - 2 * CAPTION_MARGIN_X).toFloat()
+        val layout = fitCaption(text.trim(), maxWidth, CAPTION_MAX_LINES, CAPTION_SIZES) { str, size ->
+            paint.textSize = size
+            paint.measureText(str)
+        }
+        if (layout.lines.isEmpty()) return
+        paint.textSize = layout.textSize
+        val pitch = layout.textSize * 1.3f
+        val top = captionBoxTop(
+            EXPORT_HEIGHT, layout.lines.size, pitch, CAPTION_BOTTOM_MARGIN, CAPTION_PAD,
+        )
+        val boxPaint = Paint().apply { color = Color.argb(150, 0, 0, 0) }
+        canvas.drawRect(
+            0f, top.toFloat(), EXPORT_WIDTH.toFloat(), (EXPORT_HEIGHT - CAPTION_BOTTOM_MARGIN).toFloat(),
+            boxPaint,
+        )
+        paint.textAlign = Paint.Align.CENTER
+        val baseShift = pitch / 2f + (paint.descent() + paint.ascent()) / -2f
+        for ((i, line) in layout.lines.withIndex()) {
+            val y = top + CAPTION_PAD + i * pitch + baseShift
+            canvas.drawText(line, EXPORT_WIDTH / 2f, y, paint)
+        }
     }
 }

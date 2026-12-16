@@ -168,3 +168,40 @@ fun argbToYuv420(argb: IntArray, w: Int, h: Int): Yuv {
     }
     return Yuv(y, u, v)
 }
+
+/**
+ * Mixes looping [music] under [voice]. Music is scaled by [volumePct] and fades out over the
+ * last [fadeMs] (never more than half the clip). Result is clamped to 16-bit.
+ */
+fun mixMusic(
+    voice: ShortArray,
+    music: ShortArray,
+    volumePct: Int,
+    fadeMs: Int = 2000,
+    rate: Int = EXPORT_RATE,
+): ShortArray {
+    val vol = volumePct.coerceIn(0, 100)
+    if (music.isEmpty() || vol == 0 || voice.isEmpty()) return voice.copyOf()
+    val n = voice.size
+    val fade = minOf((fadeMs.toLong() * rate / 1000).toInt(), n / 2)
+    val out = ShortArray(n)
+    for (i in 0 until n) {
+        var m = music[i % music.size] * vol / 100f
+        if (fade > 0 && i >= n - fade) m *= (n - 1 - i).toFloat() / fade
+        val sum = voice[i] + m.toInt()
+        out[i] = sum.coerceIn(-32768, 32767).toShort()
+    }
+    return out
+}
+
+/** Like [buildTimeline] but mixes the project's music under the voice, if it has any. */
+fun buildTimelineWithMusic(project: Project, decodeMusic: (String, Long) -> Wav?): Timeline {
+    val base = buildTimeline(project)
+    val path = project.musicPath ?: return base
+    if (project.musicVolumePct <= 0) return base
+    val ms = base.audio.size.toLong() * 1000L / EXPORT_RATE
+    val wav = decodeMusic(path, ms) ?: throw ExportError("Cannot read music file.")
+    val pcm = resample(toMono(wav), wav.sampleRate, EXPORT_RATE)
+    if (pcm.isEmpty()) throw ExportError("Cannot read music file.")
+    return Timeline(mixMusic(base.audio, pcm, project.musicVolumePct), base.sceneUs)
+}

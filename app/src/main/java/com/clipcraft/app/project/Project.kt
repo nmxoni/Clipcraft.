@@ -3,6 +3,8 @@ package com.clipcraft.app.project
 import com.clipcraft.app.text.splitScenes
 
 const val MIN_SCENE_MS = 1500L
+const val MAX_SCENE_CHARS = 500
+const val DEFAULT_MUSIC_VOLUME_PCT = 25
 
 data class SceneItem(
     val index: Int,
@@ -12,7 +14,13 @@ data class SceneItem(
     val audioMs: Long = 0L,
 )
 
-data class Project(val name: String, val scenes: List<SceneItem>)
+data class Project(
+    val name: String,
+    val scenes: List<SceneItem>,
+    val captionsOn: Boolean = true,
+    val musicPath: String? = null,
+    val musicVolumePct: Int = DEFAULT_MUSIC_VOLUME_PCT,
+)
 
 fun SceneItem.durationMs(): Long = maxOf(audioMs, MIN_SCENE_MS)
 
@@ -47,3 +55,26 @@ fun Project.missing(): List<String> {
 }
 
 fun Project.isReadyToExport(): Boolean = scenes.isNotEmpty() && missing().isEmpty()
+
+private fun List<SceneItem>.renumbered(): List<SceneItem> =
+    mapIndexed { i, s -> s.copy(index = i) }
+
+/** New text for one scene. Its voice no longer matches, so the voice is cleared. */
+fun Project.withText(index: Int, text: String): Project =
+    copy(scenes = scenes.map {
+        if (it.index == index) it.copy(text = text, audioPath = null, audioMs = 0L) else it
+    })
+
+fun Project.withoutScene(index: Int): Project =
+    if (index !in scenes.indices) this
+    else copy(scenes = scenes.filterIndexed { i, _ -> i != index }.renumbered())
+
+/** Moves a scene by [delta] places (-1 up, +1 down). Out of range returns this same project. */
+fun Project.movedScene(index: Int, delta: Int): Project {
+    val to = index + delta
+    if (index !in scenes.indices || to !in scenes.indices || delta == 0) return this
+    val list = scenes.toMutableList()
+    val item = list.removeAt(index)
+    list.add(to, item)
+    return copy(scenes = list.renumbered())
+}

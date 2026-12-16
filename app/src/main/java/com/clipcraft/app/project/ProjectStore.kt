@@ -37,6 +37,9 @@ private fun unesc(s: String): String {
 fun encodeProject(p: Project): String = buildString {
     append(HEADER).append('\n')
     append("name=").append(esc(p.name)).append('\n')
+    append("captions=").append(if (p.captionsOn) "1" else "0").append('\n')
+    p.musicPath?.let { append("music=").append(esc(it)).append('\n') }
+    append("musicvol=").append(p.musicVolumePct).append('\n')
     for (s in p.scenes) {
         append("scene\n")
         append("text=").append(esc(s.text)).append('\n')
@@ -51,6 +54,9 @@ fun decodeProject(data: String): Project? {
     if (lines.firstOrNull() != HEADER) return null
     var name: String? = null
     val scenes = mutableListOf<SceneItem>()
+    var captions = true
+    var music: String? = null
+    var musicVol = DEFAULT_MUSIC_VOLUME_PCT
     var inScene = false
     var text: String? = null
     var image: String? = null
@@ -67,6 +73,11 @@ fun decodeProject(data: String): Project? {
         when {
             line == "scene" -> { flush(); inScene = true }
             line.startsWith("name=") && !inScene -> name = unesc(line.removePrefix("name="))
+            line.startsWith("captions=") && !inScene -> captions = line.removePrefix("captions=") != "0"
+            line.startsWith("music=") && !inScene -> music = unesc(line.removePrefix("music="))
+            line.startsWith("musicvol=") && !inScene ->
+                musicVol = line.removePrefix("musicvol=").toIntOrNull()?.coerceIn(0, 100)
+                    ?: DEFAULT_MUSIC_VOLUME_PCT
             line.startsWith("text=") -> text = unesc(line.removePrefix("text="))
             line.startsWith("image=") -> image = unesc(line.removePrefix("image="))
             line.startsWith("audio=") -> audio = unesc(line.removePrefix("audio="))
@@ -74,7 +85,7 @@ fun decodeProject(data: String): Project? {
         }
     }
     flush()
-    return Project(name ?: return null, scenes)
+    return Project(name ?: return null, scenes, captions, music, musicVol)
 }
 
 class ProjectStore(private val dir: File) {

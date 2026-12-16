@@ -90,3 +90,15 @@ fun fitCaption(
     cut[maxLines - 1] = ellipsize(cut[maxLines - 1], maxWidth) { measure(it, size) }
     return CaptionLayout(cut, size)
 }
+
+const val CAPTION_MARGIN_X = 48
+const val CAPTION_MAX_LINES = 5
+const val CAPTION_BOTTOM_MARGIN = 140
+const val CAPTION_PAD = 20
+val CAPTION_SIZES: List<Float> = listOf(56f, 48f, 40f, 34f, 28f)
+
+/** Top edge (pixels) of the caption box: [lines] rows of [linePitch] plus padding, above the bottom margin. */
+fun captionBoxTop(frameH: Int, lines: Int, linePitch: Float, bottomMargin: Int, pad: Int): Int {
+    val boxH = (lines * linePitch).toInt() + 2 * pad
+    return maxOf(0, frameH - bottomMargin - boxH)
+}
